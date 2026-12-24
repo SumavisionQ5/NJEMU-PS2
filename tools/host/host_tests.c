@@ -181,9 +181,9 @@ static int test_metadata(const char *source_dir, const char *scratch_dir)
         host_game_core_t core;
         size_t count;
     } cases[] = {
-        {"cps1", HOST_CORE_CPS1, 138},
-        {"cps2", HOST_CORE_CPS2, 286},
-        {"mvs", HOST_CORE_MVS, 305},
+        {"cps1", HOST_CORE_CPS1, 472},
+        {"cps2", HOST_CORE_CPS2, 439},
+        {"mvs", HOST_CORE_MVS, 715},
         {"ncdz", HOST_CORE_NCDZ, 97},
     };
     char error[1024];
@@ -329,14 +329,14 @@ static int test_rominfo(const char *source_dir, const char *scratch_dir)
     CHECK(path_join(source_path, sizeof(source_path), source_dir, "resources/cps2/rominfo.cps2"));
     CHECK(host_rominfo_load(source_path, &rominfo, error, sizeof(error)));
     CHECK(host_rominfo_validate_parents(&rominfo, "cps2", error, sizeof(error)));
-    CHECK(rominfo.game_count == 286);
+    CHECK(rominfo.game_count == 439);
     for (i = 0; i < rominfo.game_count; ++i) {
         size_t j;
         regions += rominfo.games[i].region_count;
         for (j = 0; j < rominfo.games[i].region_count; ++j)
             roms += rominfo.games[i].regions[j].rom_count;
     }
-    CHECK(regions == 1387 && roms == 5382);
+    CHECK(regions == 2146 && roms == 8401);
     game = host_rominfo_find(&rominfo, "ssf2");
     CHECK(game != NULL && strcmp(game->parent, "cps2") == 0
         && game->machine == 0 && game->input == 1 && game->init == 0 && game->rotation == 0);
@@ -421,7 +421,7 @@ static int test_game_database(const char *source_dir, const char *scratch_dir)
     CHECK(load_core_metadata(source_dir, "cps2", HOST_CORE_CPS2, 1,
         &metadata, &rominfo, error, sizeof(error)));
     CHECK(host_game_database_build(&metadata, &rominfo, &first, &stats, error, sizeof(error)));
-    CHECK(stats.games == 286 && stats.regions == 1387 && stats.roms == 5382);
+    CHECK(stats.games == 439 && stats.regions == 2146 && stats.roms == 8401);
     CHECK(host_game_database_build(&metadata, &rominfo, &second, &stats, error, sizeof(error)));
     CHECK(buffer_equal(&first, &second));
     CHECK(first.size == 215482u);
