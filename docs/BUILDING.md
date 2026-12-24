@@ -196,6 +196,25 @@ Official downloadable packages use the repository's canonical release configurat
 
 The canonical configuration and release workflow are documented in [RELEASING.md](RELEASING.md). The release automation builds each core separately, installs each explicit runtime tree, then packages one archive per platform.
 
+## PS2 toolchain requirements
+
+The PS2 CMake toolchain file must pass the PS2SDK linker script to the EE
+linker. A hand-written `ps2dev.cmake` that only lists the library search paths
+produces an ELF with two `PT_LOAD` segments and no valid `$gp`, so `crt0`
+faults on its first global access: the loader reports a successful entry point,
+the program prints nothing, and PCSX2 logs `TLB Miss, pc=0x0 addr=0x0`.
+
+The `EE_LDFLAGS` value must include `-T${PS2SDK}/ee/startup/linkfile`:
+
+```cmake
+set(EE_LDFLAGS "-L${PS2SDK}/ee/lib -L${PS2SDK}/ports/lib -Wl,-zmax-page-size=128 -T${PS2SDK}/ee/startup/linkfile")
+```
+
+`linkfile` defines `_gp = ALIGN(128) + 0x7ff0`, `_stack`/`_stack_size`
+(128 KB), `ENTRY(__start)`, and the single RWX `PT_LOAD` layout that includes
+BSS. A correct PS2 ELF has exactly one `PT_LOAD` segment with `flags=7`; verify
+with `readelf -l` before shipping.
+
 ## Validation
 
 For local Desktop validation, use CTest from the configured build directory:

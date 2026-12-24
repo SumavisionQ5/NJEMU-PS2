@@ -108,6 +108,8 @@ struct driver_t CPS1_driver[] =
 	{"daimakai",   CPS_B_01, CPS1_KLUDGE_GHOULS,   GFX_GHOULS   },
 	{"daimakair",  CPS_B_01, CPS1_KLUDGE_GHOULS,   GFX_GHOULS   },
 	{"strider",    CPS_B_01, 0,                    GFX_STRIDER  },
+	{"striderus01",    CPS_B_01, 0,                    GFX_STRIDER  },
+	{"striderjs01",    CPS_B_01, 0,                    GFX_STRIDER  },
 	{"stridrua",   CPS_B_01, 0,                    GFX_STRIDER  },
 	{"striderua",  CPS_B_01, 0,                    GFX_STRIDER  },
 	{"striderj",   CPS_B_01, 0,                    GFX_STRIDER  },
@@ -125,6 +127,8 @@ struct driver_t CPS1_driver[] =
 	{"area88",     CPS_B_11, 0,                    GFX_UNSQUAD  },
 	{"area88r",    CPS_B_01, 0,                    GFX_UNSQUAD  },
 	{"ffight",     CPS_B_04, 0,                    GFX_FFIGHT   },
+	{"ffightus01",     CPS_B_04, 0,                    GFX_FFIGHT   },
+	{"ffightjs01",     CPS_B_04, 0,                    GFX_FFIGHT   },
 	{"ffighta",    CPS_B_04, 0,                    GFX_FFIGHT   },
 	{"ffightu",    CPS_B_04, 0,                    GFX_FFIGHT   },
 	{"ffightu1",   CPS_B_04, 0,                    GFX_FFIGHT   },
@@ -205,6 +209,7 @@ struct driver_t CPS1_driver[] =
 	{"kodh",       NOBATTRY, 0,                    GFX_KOD      },
 #endif
 	{"captcomm",   BATTRY_3, 0,                    GFX_CAPTCOMM },
+	{"captcommc",   BATTRY_3, 0,                    GFX_CAPTCOMM },
 	{"captcommr1", BATTRY_3, 0,                    GFX_CAPTCOMM },
 	{"captcommu",  BATTRY_3, 0,                    GFX_CAPTCOMM },
 	{"captcomu",   BATTRY_3, 0,                    GFX_CAPTCOMM },
@@ -227,6 +232,7 @@ struct driver_t CPS1_driver[] =
 	{"knightsr",   BATTRY_4, 0,                    GFX_KNIGHTS  },
 #endif
 	{"sf2ce",      NOBATTRY, 0,                    GFX_SF2      },
+	{"sf2me",      NOBATTRY, 0,                    GFX_SF2      },
 	{"sf2ceea",    NOBATTRY, 0,                    GFX_SF2      },
 	{"sf2ceua",    NOBATTRY, 0,                    GFX_SF2      },
 	{"sf2ceub",    NOBATTRY, 0,                    GFX_SF2      },

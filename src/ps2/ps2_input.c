@@ -10,11 +10,14 @@
 #if defined(PS2_EXTERNAL_IRX_IMAGE)
 #include <ps2_drivers_img.h>
 #endif
+#if defined(PS2_FREEPAD_INPUT_STACK)
+#include "ps2/ps2_input_irx.h"
+#endif
 #include "common/input_driver.h"
 #include "ps2/ps2_input_sample_cache.h"
 #include "ps2/ps2_pad_presence.h"
 #include "ps2/ps2_pad_packet.h"
-#include "ps2/ps2_input_edge_latch.h"
+#include "ps2/ps2_input_event_queue.h"
 
 #define PS2_MAX_PORT      2 /* each ps2 has 2 ports */
 #define PS2_MAX_SLOT      4 /* maximum - 4 slots in one multitap */
@@ -23,14 +26,35 @@
 #define PS2_ANALOG_AXIS   2
 #define PS2_BUTTONS       16
 #define PS2_TOTAL_AXIS    (PS2_ANALOG_STICKS * PS2_ANALOG_AXIS)
-#define PS2_INPUT_SAMPLER_INTERVAL_US 8000
 #define PS2_INPUT_SAMPLER_STACK_SIZE  0x2000
+
+/* Build-configurable through -DPS2_INPUT_SAMPLER_INTERVAL_US=... . The default
+ * is deliberately NOT an integer divisor of a 16.67 ms emulated frame: a
+ * sampler locked to the frame cadence aliases short taps into the same phase
+ * on every frame. Combined with the deterministic jitter below, the sampler
+ * keeps drifting across the frame boundary instead of sitting in its blind
+ * spot. Real VBlank alignment happens on the IOP side: PS2SDK's padman (the
+ * freepad implementation used by BOTH the bundled and the external IRX stacks)
+ * drives SIO2 from VB_START/VB_END event flags. An EE thread cannot do that
+ * through libpad's snapshot API, so an EE-side sampler can only reduce EE/frame
+ * aliasing -- it cannot raise the IOP's physical sampling rate. */
+#ifndef PS2_INPUT_SAMPLER_INTERVAL_US
+#define PS2_INPUT_SAMPLER_INTERVAL_US 4000
+#endif
+#define PS2_INPUT_SAMPLER_JITTER_US 250
 
 struct JoyInfo
 {
     uint8_t padBuf[256];
     ps2_input_sample_cache_t sample_cache;
-    ps2_input_edge_latch_t edge_latch;
+    /* Ordered input transitions published by the sampler, consumed one per
+     * emulated frame. Replaces the old OR latch. */
+    ps2_input_event_queue_t events;
+    /* Latest valid physical sample. Written only by the sampler, read only
+     * under DIntr()/EIntr() by the frame loop. */
+    input_state_t snapshot;
+    volatile uint32_t generation;
+    volatile int32_t pad_state;
     uint16_t btns;
     uint8_t analog_state[PS2_TOTAL_AXIS];
     uint8_t port;
@@ -49,7 +73,10 @@ typedef struct ps2_input {
 	void *sampler_stack;
 	volatile uint8_t sampler_running;
 	volatile uint8_t edge_capture_enabled;
+	uint8_t freepad_active;
 } ps2_input_t;
+
+static bool configureJoyInfoAnalogMode(struct JoyInfo *info);
 
 static uint32_t decodePadButtons(uint16_t pad_buttons)
 {
@@ -81,39 +108,123 @@ static void decodePadState(const struct padButtonStatus *pad, input_state_t *out
 	}
 }
 
-/* The sampler runs on a regular EE thread, never from the VBLANK interrupt.
- * It captures edges that would disappear between game-frame PADMAN reads. */
+/* Last-resort path when the sampler thread could not be created. It is the
+ * old frame-coupled behaviour: less accurate, but still usable instead of a
+ * completely dead controller. */
+static bool ps2_sample_sync(struct JoyInfo *info, input_state_t *state)
+{
+	struct padButtonStatus pad = {0};
+	int length;
+
+	length = padRead(info->port, info->slot, &pad);
+	if (!ps2_pad_packet_valid(length,
+		offsetof(struct padButtonStatus, btns) + sizeof(pad.btns),
+		pad.mode, pad.btns))
+		return false;
+
+	decodePadState(&pad, state);
+	return true;
+}
+
+static void ps2_input_sampler_wait(uint32_t tick)
+{
+	/* Deterministic phase drift prevents the independent sampler clock from
+	 * locking to the emulated frame loop. */
+	DelayThread((int)(PS2_INPUT_SAMPLER_INTERVAL_US +
+		(tick % 3u) * PS2_INPUT_SAMPLER_JITTER_US));
+}
+
+/* This thread is the ONLY caller of padGetState()/padRead()/padInfoMode() in
+ * steady state. Every RPC is issued outside the interrupt-disabled section and
+ * its result is published as an atomic snapshot. The emulated frame loop never
+ * talks to PADMAN, so a slow frame can no longer stretch or phase-shift the
+ * physical sampling clock. */
 static void ps2_input_sampler(void *arg)
 {
 	ps2_input_t *ps2 = (ps2_input_t *)arg;
+	uint32_t tick = 0;
 
 	while (ps2->sampler_running) {
 		int index;
-		DelayThread(PS2_INPUT_SAMPLER_INTERVAL_US);
+
+		ps2_input_sampler_wait(tick++);
 		if (!ps2->sampler_running)
 			break;
-		if (!ps2->edge_capture_enabled)
-			continue;
+
 		for (index = 0; index < MAX_CONTROLLERS; index++) {
 			struct JoyInfo *info = &joyInfo[index];
 			struct padButtonStatus pad = {0};
+			input_state_t fresh;
 			int state;
 			int length;
+			bool ready;
+			bool disconnected;
+			bool valid;
 
-			if (!info->opened || !info->was_ready)
+			if (!info->opened)
 				continue;
+
 			state = padGetState(info->port, info->slot);
-			if (state != PAD_STATE_STABLE && state != PAD_STATE_FINDCTP1)
-				continue;
-			length = padRead(info->port, info->slot, &pad);
-			if (!ps2_pad_packet_valid(length,
-				offsetof(struct padButtonStatus, btns) + sizeof(pad.btns),
-				pad.mode, pad.btns))
-				continue;
+			ready = (state == PAD_STATE_STABLE ||
+				state == PAD_STATE_FINDCTP1);
+			disconnected = (state == PAD_STATE_DISCONN ||
+				state == PAD_STATE_ERROR ||
+				state == PAD_STATE_FINDPAD);
+
+			/* Publish presence exactly once per physical sample. The frame
+			 * loop reads this cached state instead of issuing more RPCs. */
 			DIntr();
-			if (ps2->edge_capture_enabled && info->opened && info->was_ready)
-				ps2_input_edge_latch_record(&info->edge_latch,
-					decodePadButtons(pad.btns));
+			info->pad_state = state;
+			ps2_pad_presence_update(&info->was_ready, 1, ready,
+				state == PAD_STATE_EXECCMD, disconnected);
+			if (disconnected) {
+				info->analog_mode_configured = 0;
+				info->sample_cache.valid = 0;
+				info->sample_cache.missed = 0;
+				ps2_input_event_queue_reset(&info->events);
+				input_state_reset(&info->snapshot);
+				info->generation++;
+			}
+			EIntr();
+
+			if (!ready || disconnected)
+				continue;
+
+			/* Configuration RPCs happen here, at the sampler clock, and only
+			 * until the pad reports DualShock mode. They must never be
+			 * issued from the latency-sensitive game frame. */
+			if (!info->analog_mode_configured)
+				configureJoyInfoAnalogMode(info);
+
+			length = padRead(info->port, info->slot, &pad);
+			valid = ps2_pad_packet_valid(length,
+				offsetof(struct padButtonStatus, btns) + sizeof(pad.btns),
+				pad.mode, pad.btns);
+			if (valid)
+				decodePadState(&pad, &fresh);
+
+			DIntr();
+			{
+				input_state_t unused = {0};
+
+				if (valid) {
+					/* Keep the existing transport-gap bookkeeping, but never
+					 * replay a cached level: replaying a stale press overwrites
+					 * the real release and is one of the original drop causes. */
+					(void)ps2_input_sample_cache_update(
+						&info->sample_cache, true, true, &fresh, &unused);
+					info->snapshot = fresh;
+					info->generation++;
+					if (ps2->edge_capture_enabled && info->was_ready)
+						ps2_input_event_queue_record(&info->events,
+							fresh.buttons);
+				} else {
+					/* An invalid packet leaves the last good snapshot in
+					 * place. The scratch output is intentionally discarded. */
+					(void)ps2_input_sample_cache_update(
+						&info->sample_cache, true, false, NULL, &unused);
+				}
+			}
 			EIntr();
 		}
 	}
@@ -132,41 +243,30 @@ static void ps2_stop_input_sampler(ps2_input_t *ps2)
 	ps2->sampler_stack = NULL;
 }
 
-static void ps2_start_input_sampler(ps2_input_t *ps2)
+static bool ps2_start_input_sampler(ps2_input_t *ps2)
 {
 	ee_thread_t thread = {0};
 	extern void *_gp;
 
 	ps2->sampler_stack = malloc(PS2_INPUT_SAMPLER_STACK_SIZE);
 	if (!ps2->sampler_stack)
-		return;
+		return false;
 	thread.func = ps2_input_sampler;
 	thread.stack = ps2->sampler_stack;
 	thread.stack_size = PS2_INPUT_SAMPLER_STACK_SIZE;
 	thread.gp_reg = &_gp;
-	/* One priority above emulation; periodic short reads avoid long-frame
-	 * gaps without continuously occupying the EE. Audio remains unchanged. */
+	/* One priority above emulation: physical sampling must not wait for a
+	 * long emulated frame or for the audio producer. */
 	thread.initial_priority = NJEMU_MAIN_THREAD_PRIORITY - 1;
 	ps2->sampler_thread_id = CreateThread(&thread);
 	if (ps2->sampler_thread_id < 0)
 		goto failed;
 	ps2->sampler_running = 1;
 	if (StartThread(ps2->sampler_thread_id, ps2) >= 0)
-		return;
+		return true;
 failed:
 	ps2_stop_input_sampler(ps2);
-}
-
-static bool ps2_deliver_sample(struct JoyInfo *info, bool valid, bool fresh,
-	input_state_t *state)
-{
-	if (valid) {
-		DIntr();
-		state->buttons = ps2_input_edge_latch_consume(&info->edge_latch,
-			state->buttons, fresh);
-		EIntr();
-	}
-	return valid;
+	return false;
 }
 
 static void ps2_set_edge_capture(void *data, bool enabled)
@@ -176,11 +276,18 @@ static void ps2_set_edge_capture(void *data, bool enabled)
 
 	if (!ps2)
 		return;
-	/* Edges captured in menu screens must never replay as game controls. */
+	/* Edges captured in menu screens must never replay as game controls.
+	 * Arming (rather than a plain reset) makes a button held on entry a
+	 * level, not a synthesized new tap. */
 	DIntr();
 	ps2->edge_capture_enabled = enabled ? 1 : 0;
-	for (index = 0; index < MAX_CONTROLLERS; index++)
-		ps2_input_edge_latch_reset(&joyInfo[index].edge_latch);
+	for (index = 0; index < MAX_CONTROLLERS; index++) {
+		if (enabled)
+			ps2_input_event_queue_arm(&joyInfo[index].events,
+				joyInfo[index].snapshot.buttons);
+		else
+			ps2_input_event_queue_reset(&joyInfo[index].events);
+	}
 	EIntr();
 }
 
@@ -198,8 +305,11 @@ static void closeJoyInfo(struct JoyInfo *info)
 	info->sample_cache.valid = 0;
 	info->sample_cache.missed = 0;
 	DIntr();
-	ps2_input_edge_latch_reset(&info->edge_latch);
+	ps2_input_event_queue_reset(&info->events);
+	input_state_reset(&info->snapshot);
+	info->pad_state = PAD_STATE_DISCONN;
 	info->was_ready = 0;
+	info->generation++;
 	EIntr();
 	info->analog_mode_configured = 0;
 	info->opened = 0;
@@ -235,6 +345,10 @@ static void refreshJoyInfo(ps2_input_t *ps2)
 				info->slot = (uint8_t)slot;
 				if (padPortOpen(port, slot, (void *)info->padBuf) > 0) {
 					info->opened = 1;
+					/* refresh() runs outside gameplay, so one discovery
+					 * RPC here is fine; the sampler then owns all steady
+					 * state/packet reads. */
+					info->pad_state = padGetState(port, slot);
 				}
 			}
 		}
@@ -243,26 +357,9 @@ static void refreshJoyInfo(ps2_input_t *ps2)
 
 static int32_t joyInfoState(struct JoyInfo *info)
 {
-	int32_t state;
-
 	if (!info->opened)
 		return PAD_STATE_DISCONN;
-
-	state = padGetState(info->port, info->slot);
-	if (state == PAD_STATE_DISCONN || state == PAD_STATE_ERROR ||
-		state == PAD_STATE_FINDPAD)
-	{
-		info->analog_mode_configured = 0;
-		info->sample_cache.valid = 0;
-		info->sample_cache.missed = 0;
-		/* The sampler may be interrupted between observing a press and the
-		 * gameplay poll that detects a disconnect. Clear the edge atomically. */
-		DIntr();
-		ps2_input_edge_latch_reset(&info->edge_latch);
-		info->was_ready = 0;
-		EIntr();
-	}
-	return state;
+	return info->pad_state;
 }
 
 static bool joyInfoReady(struct JoyInfo *info)
@@ -271,14 +368,20 @@ static bool joyInfoReady(struct JoyInfo *info)
 	return state == PAD_STATE_STABLE || state == PAD_STATE_FINDCTP1;
 }
 
+/* Read-only on the frame-loop side. was_ready is owned by the sampler, so a
+ * slow frame must not mutate presence state any more. */
 static bool joyInfoSelectable(struct JoyInfo *info)
 {
 	int32_t state = joyInfoState(info);
 	bool ready = state == PAD_STATE_STABLE || state == PAD_STATE_FINDCTP1;
-	return ps2_pad_presence_update(&info->was_ready, info->opened,
-		ready, state == PAD_STATE_EXECCMD,
-		state == PAD_STATE_DISCONN || state == PAD_STATE_ERROR ||
-		state == PAD_STATE_FINDPAD);
+	bool disconnected = state == PAD_STATE_DISCONN ||
+		state == PAD_STATE_ERROR || state == PAD_STATE_FINDPAD;
+
+	if (!info->opened || disconnected)
+		return false;
+	if (ready)
+		return true;
+	return state == PAD_STATE_EXECCMD && info->was_ready != 0;
 }
 
 static bool configureJoyInfoAnalogMode(struct JoyInfo *info)
@@ -291,7 +394,7 @@ static bool configureJoyInfoAnalogMode(struct JoyInfo *info)
 		return true;
 	if (!joyInfoReady(info))
 		return false;
-	state = padGetState(info->port, info->slot);
+	state = info->pad_state;
 
 	/* A DualShock can power up in digital mode independently on every port
 	 * (and multitap slot). Explicitly enable analog mode for each physical pad
@@ -398,6 +501,24 @@ static void *ps2_init(void)
 	 * frame loop arms capture only once gameplay is actually underway. */
 	ps2->edge_capture_enabled = 0;
 
+#if defined(PS2_FREEPAD_INPUT_STACK)
+	switch (ps2_freepad_stack_init()) {
+	case PS2_FREEPAD_STACK_OK:
+		ps2->freepad_active = 1;
+		break;
+	case PS2_FREEPAD_STACK_MISSING:
+		printf("[ps2-pad] free* IRXs unavailable; using ps2_drivers\n");
+		if (init_joystick_driver(true) < 0) {
+			free(ps2);
+			return NULL;
+		}
+		break;
+	default:
+		printf("[ps2-pad] partial free* stack; refusing mixed stacks\n");
+		free(ps2);
+		return NULL;
+	}
+#else
 	if (init_joystick_driver(true) < 0) {
 #if defined(PS2_EXTERNAL_IRX_IMAGE)
 		ps2_drivers_img_discard_staged();
@@ -406,8 +527,9 @@ static void *ps2_init(void)
 		free(ps2);
 		return NULL;
 	}
+#endif
 
-#if defined(PS2_EXTERNAL_IRX_IMAGE)
+#if defined(PS2_EXTERNAL_IRX_IMAGE) && !defined(PS2_FREEPAD_INPUT_STACK)
 	if (ps2_drivers_img_staged_modules() != 0u ||
 		ps2_drivers_img_staged_bytes() != 0u) {
 		printf("[ps2_drivers] startup left staged modules=%u bytes=%u\n",
@@ -429,7 +551,11 @@ static void *ps2_init(void)
 		ps2->mtap_opened[port] = (mtapPortOpen(port) == 1);
 
 	refreshJoyInfo(ps2);
-	ps2_start_input_sampler(ps2);
+	if (ps2_start_input_sampler(ps2))
+		printf("[ps2-pad] sampler thread active, interval=%d us, priority=%d\n",
+			PS2_INPUT_SAMPLER_INTERVAL_US, NJEMU_MAIN_THREAD_PRIORITY - 1);
+	else
+		printf("[ps2-pad] sampler thread unavailable; falling back to frame-coupled padRead()\n");
 
 	return ps2;
 }
@@ -453,55 +579,53 @@ static void ps2_free(void *data)
 			mtapPortClose(i);
 	}
 
+#if defined(PS2_FREEPAD_INPUT_STACK)
+	if (ps2->freepad_active)
+		ps2_freepad_stack_deinit();
+	else
+		deinit_joystick_driver(true);
+#else
 	deinit_joystick_driver(true);
+#endif
 
 	free(ps2);
 }
 
 static bool ps2_sample(void *data, uint32_t controller, input_state_t *state) {
 	ps2_input_t *ps2 = (ps2_input_t*)data;
-	struct padButtonStatus paddata = {0};
-	input_state_t fresh;
+	struct JoyInfo *info;
+	uint32_t queued;
 	bool valid;
-	int32_t ret;
-	struct JoyInfo *info = NULL;
 
 	if (ps2 == NULL || state == NULL)
 		return false;
 
+	/* No padGetState(), padInfoMode() or padRead() here: the frame loop only
+	 * reads the sampler's published snapshot. Rendering/CPU load therefore
+	 * cannot change when physical input is observed. */
 	info = getActiveJoyInfo(controller);
-	if (info == NULL) {
+	if (info == NULL)
 		return false;
-	}
-	if (!configureJoyInfoAnalogMode(info)) {
-		valid = ps2_input_sample_cache_update(&info->sample_cache, true,
-			false, NULL, state);
-		return ps2_deliver_sample(info, valid, false, state);
-	}
 
-	ret = padRead(info->port, info->slot, &paddata);
-	/* A positive short packet must not turn zero-initialized btns into
-	 * a spurious 0xffff set of pressed buttons. */
-	if (ret < (int)(offsetof(struct padButtonStatus, btns) +
-		sizeof(paddata.btns))) {
-		valid = ps2_input_sample_cache_update(&info->sample_cache, true,
-			false, NULL, state);
-		return ps2_deliver_sample(info, valid, false, state);
+	if (ps2->sampler_thread_id < 0)
+		return ps2_sample_sync(info, state);
+
+	DIntr();
+	*state = info->snapshot;
+	valid = info->sample_cache.valid != 0 && info->generation != 0;
+	if (valid)
+		queued = ps2_input_event_queue_consume(&info->events,
+			state->buttons);
+	else {
+		ps2_input_event_queue_reset(&info->events);
+		queued = 0;
 	}
+	EIntr();
 
-	if (!ps2_pad_packet_valid(ret,
-		offsetof(struct padButtonStatus, btns) + sizeof(paddata.btns),
-		paddata.mode, paddata.btns)) {
-		valid = ps2_input_sample_cache_update(&info->sample_cache, true,
-			false, NULL, state);
-		return ps2_deliver_sample(info, valid, false, state);
-	}
-
-	decodePadState(&paddata, &fresh);
-
-	valid = ps2_input_sample_cache_update(&info->sample_cache, true,
-		true, &fresh, state);
-	return ps2_deliver_sample(info, valid, true, state);
+	/* The queue owns gameplay buttons only. Start/Select and other non-edge
+	 * buttons always come straight from the physical snapshot. */
+	state->buttons = queued | (state->buttons & ~PS2_INPUT_EDGE_MASK);
+	return valid;
 }
 
 input_driver_t input_ps2 = {

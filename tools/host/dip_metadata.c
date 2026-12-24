@@ -1,7 +1,7 @@
 #include "dip_metadata.h"
 
 #include "crc32.h"
-#include "endian.h"
+#include "host_endian.h"
 #include "json.h"
 #include "string_pool.h"
 

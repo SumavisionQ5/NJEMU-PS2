@@ -1,7 +1,7 @@
 #include "game_database.h"
 
 #include "crc32.h"
-#include "endian.h"
+#include "host_endian.h"
 #include "string_pool.h"
 
 #include <stdint.h>

@@ -1,6 +1,6 @@
 #include "translations.h"
 
-#include "endian.h"
+#include "host_endian.h"
 #include "file.h"
 #include "utf8.h"
 

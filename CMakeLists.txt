@@ -284,6 +284,33 @@ if(PLATFORM STREQUAL "PS2")
     add_definitions(-DPS2_CACHE_RESERVE_KB=${PS2_CACHE_RESERVE_KB})
 endif()
 option(PS2_EXTERNAL_IRX_IMAGE "PS2: load ps2_drivers IRXs from an external image" OFF)
+
+# Opt-in EXPERIMENT: load the joystick IRXs from external files instead of
+# libps2_drivers' embedded arrays. Default OFF so canonical builds are unchanged.
+# This is a loading-source/thpri experiment, NOT a driver swap: PS2SDK's padman
+# IS the freepad implementation, and the bundled arrays already contain it.
+# The actual input fix is the sampler + event queue in src/ps2/ps2_input.c.
+option(PS2_FREEPAD_INPUT_STACK "PS2: load the joystick IRXs from external files instead of libps2_drivers' embedded arrays" OFF)
+set(PS2_FREEPAD_IRX_DIR "" CACHE PATH "PS2: build-host directory holding freesio2.irx, freepad.irx and freemtap.irx")
+set(PS2_FREEPAD_IRX_PREFIX "" CACHE STRING "PS2: runtime device prefix for those IRXs, e.g. mc0:/NJEMU/ (empty = ELF directory)")
+set(PS2_FREEPAD_THREAD_PRIORITY "" CACHE STRING "PS2: optional freepad thpri=<hi>,<lo> IOP priorities, e.g. 8,20 (empty = module defaults 20,46)")
+set(PS2_INPUT_SAMPLER_INTERVAL_US "4000" CACHE STRING "PS2: input sampler period in microseconds")
+if(PS2_FREEPAD_THREAD_PRIORITY AND NOT PS2_FREEPAD_THREAD_PRIORITY MATCHES "^[0-9]+,[0-9]+$")
+    message(FATAL_ERROR "PS2_FREEPAD_THREAD_PRIORITY must be empty or two integers as <hi>,<lo>")
+endif()
+if(PS2_FREEPAD_THREAD_PRIORITY AND NOT PS2_FREEPAD_INPUT_STACK)
+    message(FATAL_ERROR "PS2_FREEPAD_THREAD_PRIORITY requires PS2_FREEPAD_INPUT_STACK=ON")
+endif()
+if(PS2_FREEPAD_INPUT_STACK AND NOT PLATFORM STREQUAL "PS2")
+    message(FATAL_ERROR "PS2_FREEPAD_INPUT_STACK requires PLATFORM=PS2")
+endif()
+if(PS2_FREEPAD_INPUT_STACK AND PS2_EXTERNAL_IRX_IMAGE)
+    message(FATAL_ERROR
+        "PS2_FREEPAD_INPUT_STACK requires PS2_EXTERNAL_IRX_IMAGE=OFF: the external bootstrap already pre-stages the bundled joystick IRXs")
+endif()
+if(NOT PS2_INPUT_SAMPLER_INTERVAL_US MATCHES "^[1-9][0-9]*$")
+    message(FATAL_ERROR "PS2_INPUT_SAMPLER_INTERVAL_US must be a positive integer number of microseconds")
+endif()
 set(PS2_VIDEO_MODE "480i" CACHE STRING "PS2 video output mode (240p, 480i, or 480p)")
 set_property(CACHE PS2_VIDEO_MODE PROPERTY STRINGS 240p 480i 480p)
 if(NOT PS2_VIDEO_MODE MATCHES "^(240p|480i|480p)$")
@@ -735,6 +762,9 @@ if (PLATFORM STREQUAL "PS2")
     list(APPEND OS_SRC ps2/ps2_cache_storage.c ps2/ps2_audio_submit.c)
     if(PS2_AUDIO_PROFILE)
         list(APPEND OS_SRC ps2/ps2_audio_profile.c)
+    endif()
+    if(PS2_FREEPAD_INPUT_STACK)
+        list(APPEND OS_SRC ps2/ps2_input_irx.c)
     endif()
 endif()
 
@@ -1434,6 +1464,29 @@ elseif(PLATFORM STREQUAL "PS2")
         dmakit
         "-ldebug"
     )
+    target_compile_definitions(${TARGET} PRIVATE
+        PS2_INPUT_SAMPLER_INTERVAL_US=${PS2_INPUT_SAMPLER_INTERVAL_US})
+    if(PS2_FREEPAD_INPUT_STACK)
+        target_compile_definitions(${TARGET} PRIVATE
+            PS2_FREEPAD_INPUT_STACK=1
+            PS2_FREEPAD_IRX_PREFIX="${PS2_FREEPAD_IRX_PREFIX}"
+            PS2_FREEPAD_THREAD_PRIORITY="${PS2_FREEPAD_THREAD_PRIORITY}")
+        # IRX binaries stay outside the source tree. When the build host has
+        # them, stage them beside the ELF and include them in the install set.
+        foreach(PS2_FREEPAD_IRX IN ITEMS freesio2.irx freepad.irx freemtap.irx)
+            set(PS2_FREEPAD_IRX_SOURCE
+                "${PS2_FREEPAD_IRX_DIR}/${PS2_FREEPAD_IRX}")
+            if(EXISTS "${PS2_FREEPAD_IRX_SOURCE}")
+                add_custom_command(TARGET ${TARGET} POST_BUILD
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                        "${PS2_FREEPAD_IRX_SOURCE}"
+                        "$<TARGET_FILE_DIR:${TARGET}>/${PS2_FREEPAD_IRX}"
+                    COMMENT "Staging ${PS2_FREEPAD_IRX} beside the PS2 ELF"
+                )
+                install(FILES "${PS2_FREEPAD_IRX_SOURCE}" DESTINATION .)
+            endif()
+        endforeach()
+    endif()
     if(PS2_EXTERNAL_IRX_IMAGE)
         find_file(PS2_DRIVERS_IRX_IMAGE
             NAMES ps2_drivers.irximg

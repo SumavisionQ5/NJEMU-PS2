@@ -1,4 +1,4 @@
-#include "endian.h"
+#include "host_endian.h"
 
 int host_append_le16(host_buffer_t *buffer, uint16_t value)
 {

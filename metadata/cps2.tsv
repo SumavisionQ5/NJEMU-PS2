@@ -402,3 +402,40 @@ xmvsfem	X-Men Vs. Street Fighter (Easy Moves, Hack)				hack			0xbdcf8519	0x3fb2a
 xmvsfjr3	X-Men Vs. Street Fighter (Japan 960910)							0xbdcf8519	0x3fb2acea	0x100000
 xmvsfjr4	X-Men Vs. Street Fighter (Japan 960909)							0xbdcf8519	0x3fb2acea	0x100000
 xmvsfur2	X-Men Vs. Street Fighter (USA 960910)							0xbdcf8519	0x3fb2acea	0x100000
+ffex2u	Final Fight EX (Hack, CPS2 hardware, USA RC4)				hack	phoenix
+cybotsre	Cyberbots: Fullmetal Madness (Hack, English Restoration RC1)				hack			0x05090901	0x4a425943	0x100000
+dstlkex	Darkstalkers: The Night Warriors EX (Hack, USA RC1)				hack			0xefcb0804	0x026819ae	0x100000
+dstlkexj	Vampire: The Night Warriors EX (Hack, Japan RC1)				hack			0xefcb0804	0x026819ae	0x100000
+ffex2j	Final Fight EX (Hack, CPS2 hardware, Japan RC4)				hack	phoenix
+ffex2r	Final Fight EX (Hack, CPS2 hardware, English Restoration RC4)				hack	phoenix
+hsf2re	Hyper Street Fighter II: The Anniversary Edition (Hack, English Restoration RC3)				hack			0x65d82fe0	0xdbb83e47	0x100000
+mshex	Marvel Super Heroes EX (Hack, USA RC3)				hack			0x05e88219	0x31ad2142	0x100000
+mshexj	Marvel Super Heroes EX (Hack, Japan RC3)				hack			0x05e88219	0x31ad2142	0x100000
+mshrest	Marvel Super Heroes (Hack, English Restoration RC1)				hack			0x05e88219	0x31ad2142	0x100000
+mshtag	Marvel Super Heroes (Hack, Tag v1.2)				hack			0x1a11ee26	0xe7955d17	0x100000
+mvscdhc	Marvel Vs. Capcom: Clash of Super Heroes (Hack, Delayed Hyper Combo v11)				hack			0x48025ade	0x1c697b27	0x100000
+mvschr	Marvel Vs. Capcom: Clash of Super Heroes (Hack, Heroes Reborn V0.3)				hack			0x48025ade	0x1c697b27	0x100000
+sfa2re	Street Fighter Alpha 2 Restoration (Hack, USA RC2)				hack			0x83f47e99	0xda772111	0x100000
+sfa3re	Street Fighter Alpha 3 Restoration (Hack, USA RC8)				hack			0x7d49f803	0x0cbe2d79	0x100000
+sfaex	Street Fighter Alpha EX: Warriors' Dreams (Hack, USA RC5)				hack			0x8db3167a	0xc29e0f45	0x080000
+sfare	Street Fighter Alpha: Warriors' Dreams Restoration (Hack, USA RC2)				hack			0x8db3167a	0xc29e0f45	0x080000
+sfz2dsj	Street Fighter Zero 2 Dash (Japan, PS2 Backport RC10)				bootleg			0x99450c88	0xa00a2c4d	0x100000
+sfz2rea	Street Fighter Zero 2 Restoration (Hack, Asia RC2)				hack			0x83f47e99	0xda772111	0x100000
+sfz2rej	Street Fighter Zero 2 Restoration (Hack, Japan RC1)				hack			0x83f47e99	0xda772111	0x100000
+sfz3rej	Street Fighter Zero 3 Restoration (Hack, Japan RC8)				hack			0x7d49f803	0x0cbe2d79	0x100000
+sfzexa	Street Fighter Zero EX (Hack, Asia RC5)				hack			0x8db3167a	0xc29e0f45	0x080000
+sfzexj	Street Fighter Zero EX (Hack, Japan RC5)				hack			0x8db3167a	0xc29e0f45	0x080000
+sfzrea	Street Fighter Zero Restoration (Hack, Asia RC2)				hack			0x8db3167a	0xc29e0f45	0x080000
+sfzrej	Street Fighter Zero Restoration (Hack, Japan RC2)				hack			0x8db3167a	0xc29e0f45	0x080000
+ssf2re	Super Street Fighter II: The New Challengers (Hack, English Restoration RC2)				hack			0x01234567	0x89abcdef	0x400000
+ssf2tbre	Super Street Fighter II: The Tournament Battle (Hack, English Restoration RC2)				hack			0x6789abcd	0xef012345	0x400000
+ssf2xdced	Super Street Fighter II X: Grand Master Challenge (Hack, Dreamcast Gouki RC2)				hack			0x942a5702	0x05ac140e	0x400000
+usf2j	Ultra Street Fighter II: The Final Challengers (Japan, Backport RC9)				bootleg			0x942a5702	0x05ac140e	0x400000
+usf2u	Ultra Street Fighter II: The Final Challengers (USA, Backport RC9)				bootleg			0x942a5702	0x05ac140e	0x400000
+xmcotare	X-Men: Children of the Atom Restoration (Hack, USA RC1)				hack			0x46027315	0xaf8bcd9e	0x100000
+xmcotarej	X-Men: Children of the Atom Restoration (Hack, Japan RC1)				hack			0x46027315	0xaf8bcd9e	0x100000
+xmcotatag	X-Men: Children of the Atom (Hack, Tag v5.6)				hack			0x3bc6eda4	0x97f80251	0x100000
+xmvsfex	X-Men Vs. Street Fighter EX (Hack, USA RC3)				hack			0x38df93bc	0x210373ac	0x100000
+xmvsfexj	X-Men Vs. Street Fighter EX (Hack, Japan RC3)				hack			0x38df93bc	0x210373ac	0x100000
+xmvsfplus	X-Men vs Street Fighter PLUS (Europe 961004, v1.5, Hack)				hack			0xbdcf8519	0x3fb2acea	0x100000
+xmvsfre	X-Men Vs. Street Fighter (Hack, English Restoration RC1)				hack			0x38df93bc	0x210373ac	0x100000

@@ -1,6 +1,6 @@
 #include "crc32.h"
 #include "dip_metadata.h"
-#include "endian.h"
+#include "host_endian.h"
 #include "elf_footprint.h"
 #include "file.h"
 #include "game_database.h"
