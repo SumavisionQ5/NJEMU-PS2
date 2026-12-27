@@ -25,6 +25,7 @@
 #include <ps2_ata_bdm_driver.h>
 #include <ps2_ata_bdm_launch.h>
 #include <ps2_poweroff_driver.h>
+#include <ps2_usb_driver.h>
 #include <ps2_audio_driver.h>
 #if defined(PS2_FAST_CACHE)
 #include <ps2_cacheio_driver.h>
@@ -194,6 +195,49 @@ static bool prepare_IOP()
 	return true;
 }
 
+/* ps2_drivers' init_only_boot_ps2_filesystem_driver() initializes the
+ * MX4SIO (SD card in memory card slot) driver for every USB mass storage
+ * AND MX4SIO boot (BOOT_DEVICE_MASS* / BOOT_DEVICE_MX4SIO*).
+ *
+ * On real hardware that is harmful even without an MX4SIO adapter: the
+ * MX4SIO module keeps a 1 Hz SD card detection thread that, while probing
+ * for the (absent) card, takes the shared sio2man transfer semaphore via
+ * sio2_pad_transfer_init() for a long SIO2 probe burst. PADMAN's
+ * VBlank-synchronous pad transfers then fail to acquire the semaphore in
+ * time, so the pad data page stops updating at ~46 Hz instead of 60 Hz
+ * and short button presses are lost (the closed-source port boots from
+ * CD and never loads this stack). ps2sdk's scheduler warns about the same
+ * MX4SIO-induced input drop elsewhere (SDL issue #16452).
+ *
+ * For USB mass storage boots, run the same initialization steps as
+ * init_only_boot_ps2_filesystem_driver() but leave MX4SIO out. Real
+ * MX4SIO boots still take the original path below. */
+extern enum BootDeviceIDs __boot_device_id;
+
+static void init_boot_filesystem_driver(void)
+{
+	char cwd[FILENAME_MAX];
+	enum BootDeviceIDs boot_device;
+
+	if (getcwd(cwd, sizeof(cwd)) == NULL)
+		cwd[0] = '\0';
+	boot_device = getBootDeviceID(cwd);
+	if (boot_device == BOOT_DEVICE_MASS ||
+		boot_device == BOOT_DEVICE_MASS0 ||
+		boot_device == BOOT_DEVICE_MASS1) {
+		/* Keep ps2_drivers' boot-device state consistent so that
+		 * deinit_only_boot_ps2_filesystem_driver() tears down the same
+		 * stack we initialized here. */
+		__boot_device_id = boot_device;
+		init_fileXio_driver();
+		init_usb_driver(true);
+		waitUntilDeviceIsReady(cwd);
+		return;
+	}
+
+	init_only_boot_ps2_filesystem_driver();
+}
+
 static bool init_drivers()
 {
 	if (hdd_launch_active) {
@@ -209,7 +253,7 @@ static bool init_drivers()
 			return false;
 		}
 	} else {
-		init_only_boot_ps2_filesystem_driver();
+		init_boot_filesystem_driver();
 	}
 #if defined(PS2_FAST_CACHE)
 	if (cacheio_driver_requested) {
