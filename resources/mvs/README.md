@@ -9,8 +9,7 @@ MVS/
 ├── MVS.elf / EBOOT.PBP    # Executable
 ├── roms/                   # Place your ROM files here
 │   └── neogeo.zip          # BIOS file (REQUIRED)
-├── processed/              # ROMCNV output for large or encrypted games
-├── cache/                  # Legacy location for streaming builds
+├── cache/                  # Cache files (required for large games)
 ├── cheats/                 # Cheat files (optional)
 ├── nvram/                  # NVRAM saves (created at runtime)
 ├── memcard/                # Memory card saves (created at runtime)
@@ -33,12 +32,10 @@ Place the BIOS file in the `roms/` directory:
 
 **Supported BIOS options:**
 - Standard MVS/AES BIOS
-- UniBIOS 1.0–3.3
+- UniBIOS 1.0 - 3.0 (recommended for region/mode switching)
 - NeoGit BIOS
 
-In the MVS file browser, press **R** (**R1** on PS2) to select a BIOS before launching a game. **Back up the `nvram/` folder before changing BIOS images.** Switching images clears the saved NVRAM files.
-
-With **UniBIOS 3.0–3.3**, open **Emulation** during a game (**Start + Select** on PS2). Set **Machine Region** to Japan, USA or Europe and **Machine Mode** to Console (AES) or Arcade (MVS). Confirm the restart. Each setting is saved per game. Choose **Default** to use the BIOS's own saved choice for that setting.
+> **Important:** Configure BIOS settings in the file browser (press START) **before** launching a game.
 
 ### ROMs
 Place your ROM ZIP files in the `roms/` directory. ROMs must be in **MAME format**.
@@ -56,15 +53,7 @@ Many MVS games have graphics data larger than available RAM. These games require
 Generate cache files using the web-based ROM converter:
 - **https://fjtrujy.github.io/NJEMU/**
 
-Place the generated `<game>_cache/` folder or `<game>_cache.zip` in `processed/`.
-For PS2, choose **Folder** in ROMCNV for the fastest startup. Keep the
-`vrom` file with the other generated files.
-
-When a game needs to stream sound from a ZIP, NJEMU extracts the audio
-once to `<game>_cache.<crc>.vrom` beside the archive. For SVC Chaos, leave
-16 MiB free and make sure the directory is writable. You can delete this
-file while NJEMU is closed. It will be recreated on the next launch with
-sound enabled. On read-only media, use the Folder format instead.
+Place the generated cache folder in the `cache/` directory.
 
 > **Note:** Games shown in **gray** in the file browser cannot run without cache files.
 
@@ -81,7 +70,7 @@ Place cheat INI files in the `cheats/` directory. Files must be named after the 
 
 **Game appears gray / won't run**
 - Game requires cache files - generate at https://fjtrujy.github.io/NJEMU/
-- Place the generated folder or ZIP in `processed/`
+- Place cache folder in the `cache/` directory
 
 **"ROM not found"**
 - Verify the ROM set appears in `gamelist_mvs.txt`
@@ -94,7 +83,7 @@ Place cheat INI files in the `cheats/` directory. Files must be named after the 
 
 **Region/mode switching doesn't work**
 - Some games have protection against region changes
-- Use UniBIOS 3.0–3.3 for the in-game controls. Older versions do not support these overrides.
+- Use UniBIOS for reliable region/mode switching
 
 ## Legal Notice
 

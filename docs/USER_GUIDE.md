@@ -11,11 +11,10 @@ This guide contains the detailed usage, controls, ROM setup, compatibility, and 
 | O (Circle) | OK / Confirm |
 | X (Cross) | Cancel |
 | SELECT | Help (press in any menu except game screen) |
-| L1 + R1 | Emulator menu during Neo Geo CD gameplay on PS2 |
-| SELECT + START | Emulator menu on all other cores and platforms |
+| SELECT + START | Emulator menu (during gameplay) |
 | R Trigger | BIOS menu (MVS file browser) |
 
-> On PS2, Neo Geo CD games keep START and SELECT for in-game actions such as starting, inserting credits and pausing.
+> **Menu shortcut:** press START+SELECT during gameplay to open the emulator menu on every platform.
 
 ### Video Sync and Frame Limit
 
@@ -208,7 +207,7 @@ legacy `RotateScreen` key: `0` maps to **Rotated Display**, `1` maps to
 
 | Action | Buttons |
 |--------|---------|
-| Open Menu | L1 + R1 for Neo Geo CD on PS2, START + SELECT otherwise |
+| Open Menu | START + SELECT |
 | PSP system exit dialog | HOME |
 | Service Switch | L + R + SELECT |
 | 1P & 2P Start | L + R + START |
@@ -396,20 +395,17 @@ sources and included in cartridge-core build/install packages as:
 
 Place the BIOS file as `neogeo.zip` in the `roms/` folder. Supported BIOS options include:
 - Standard MVS/AES BIOS
-- UniBIOS 1.0–3.3
+- UniBIOS 1.0 - 3.0
 - NeoGit BIOS
 
-In the MVS file browser, press **R** (**R1** on PS2) to select a BIOS before launching a game. **Back up the `nvram/` folder before changing BIOS images.** Switching images clears the saved NVRAM files.
+> **Important:** Configure BIOS settings in the file browser (press START) **before** launching a game.
 
 #### Region/Machine Mode
 
-With **UniBIOS 3.0–3.3**, open **Emulation** during a game (**Start + Select** on PS2). Set **Machine Region** to Japan, USA or Europe and **Machine Mode** to Console (AES) or Arcade (MVS). Confirm the restart. Each setting is saved per game. Choose **Default** to use the BIOS's own saved choice for that setting.
-
-Compatibility depends on the game and BIOS.
-
-- Some later games have protection that prevents this from working.
-- Running MVS games with AES BIOS may trigger protection.
-- The NJEMU controls stay disabled for older UniBIOS versions and games with a dedicated BIOS.
+You can change Region and Machine Mode in the game settings menu, but:
+- Some later games have protection that prevents this from working
+- Running MVS games with AES BIOS may trigger protection
+- For reliable region changes, use **UniBIOS**
 
 #### Memory Card
 
