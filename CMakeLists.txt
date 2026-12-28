@@ -1239,6 +1239,7 @@ if("${TARGET}" STREQUAL "CPS1")
 elseif("${TARGET}" STREQUAL "CPS2")
     if(CPS_WIDESCREEN)
         list(APPEND NJEMU_DISTRIBUTED_RESOURCE_FILES
+            widescreen/ddtodu.ini
             widescreen/sfa.ini
         )
     endif()
@@ -1737,6 +1738,13 @@ if(BUILD_TESTING AND PLATFORM STREQUAL "DESKTOP")
         ENVIRONMENT "SDL_VIDEODRIVER=dummy")
 
     if("${TARGET}" STREQUAL "NCDZ")
+        add_executable(ps2_ncdz_menu_tests
+            tests/ps2_ncdz_menu_tests.c src/common/input_driver.c src/common/input_state.c)
+        target_include_directories(ps2_ncdz_menu_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+        target_compile_definitions(ps2_ncdz_menu_tests PRIVATE PS2)
+        target_compile_options(ps2_ncdz_menu_tests PRIVATE ${WARNING_OPTIONS})
+        add_test(NAME ps2_ncdz_menu_tests COMMAND ps2_ncdz_menu_tests)
+
         add_executable(mp3_stop_tests tests/mp3_stop_tests.c)
         target_include_directories(mp3_stop_tests PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -1911,6 +1919,19 @@ if(BUILD_TESTING AND PLATFORM STREQUAL "DESKTOP")
             ${CMAKE_CURRENT_SOURCE_DIR}/src)
         target_compile_options(mvs_pcm_partial_tests PRIVATE ${WARNING_OPTIONS})
         add_test(NAME mvs_pcm_partial_tests COMMAND mvs_pcm_partial_tests)
+        if(USE_CACHE)
+            add_executable(mvs_vrom_tests
+                tests/mvs_vrom_tests.c
+                src/mvs/processed_assets.c
+                src/common/zip_archive.c)
+            target_include_directories(mvs_vrom_tests PRIVATE
+                ${CMAKE_CURRENT_SOURCE_DIR}/src ${MINIZ_INCLUDE_DIRS})
+            if(MINIZ_COMPILE_DEFINITIONS)
+                target_compile_definitions(mvs_vrom_tests PRIVATE ${MINIZ_COMPILE_DEFINITIONS})
+            endif()
+            target_link_libraries(mvs_vrom_tests PRIVATE "$<LINK_ONLY:${NJEMU_MINIZ_TARGET}>")
+            add_test(NAME mvs_vrom_tests COMMAND mvs_vrom_tests)
+        endif()
         add_executable(ym2610_adpcma_job_tests
             tests/ym2610_adpcma_job_tests.c
             src/common/ym2610_adpcma_job.c)
@@ -2145,6 +2166,10 @@ if(BUILD_TESTING AND PLATFORM STREQUAL "DESKTOP")
         ${CMAKE_CURRENT_SOURCE_DIR}/src
     )
     add_test(NAME ps2_audio_submit_tests COMMAND ps2_audio_submit_tests)
+
+    add_executable(mvs_unibios_tests tests/mvs_unibios_tests.c)
+    target_include_directories(mvs_unibios_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    add_test(NAME mvs_unibios_tests COMMAND mvs_unibios_tests)
 
     add_executable(mvs_native_word_access_tests
         tests/mvs_native_word_access_tests.c
